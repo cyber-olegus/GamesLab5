@@ -5,6 +5,8 @@ namespace GamesLab5.Core.Timed;
 
 public sealed class TimedController : CController
 {
+    public event EventHandler? StateChanged;
+    public event EventHandler? RoundStarted;
     public double RemainingTime { get; private set; }
     public double Duration { get; private set; }
     public override double BaseSpawnInterval => 1.1;
@@ -20,6 +22,8 @@ public sealed class TimedController : CController
         BonusesEnabled = bonusesEnabled;
         IsRunning = true;
         LastAction = "Раунд начался. Нажимайте на сферы!";
+        RoundStarted?.Invoke(this, EventArgs.Empty);
+        StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public override void Update(double delta)
@@ -31,17 +35,21 @@ public sealed class TimedController : CController
         RemainingTime = Math.Max(0, RemainingTime - step);
         if (RemainingTime <= 0)
         {
-            IsRunning = false; ClearObjects();
+            IsRunning = false; ClearObjects(SceneRemovalReason.RoundEnded);
             LastAction = $"Время вышло. Набрано очков: {Player.Points:0.0}.";
+            StateChanged?.Invoke(this, EventArgs.Empty);
             return; // В конце раунда не создаём новые сферы.
         }
         UpdateScene(step);
+        StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public override bool TryClick(ScenePoint point)
     {
         if (!IsRunning) return false;
-        return TryCollect(point, usesCooldown: BonusesEnabled);
+        bool collected = TryCollect(point, usesCooldown: BonusesEnabled);
+        if (collected) StateChanged?.Invoke(this, EventArgs.Empty);
+        return collected;
     }
 
     protected override TimedCollectable CreateCollectable(ScenePoint p, double size, double life)
