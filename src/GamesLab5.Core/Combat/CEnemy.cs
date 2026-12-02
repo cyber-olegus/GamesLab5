@@ -4,6 +4,7 @@ namespace GamesLab5.Core.Combat;
 
 public abstract class CEnemy : IEnemy
 {
+    public event EnemyDamageEvent? Damaged;
     public string Name { get; }
     public string IconName { get; }
     public BigNumber BaseLife { get; }
@@ -23,7 +24,16 @@ public abstract class CEnemy : IEnemy
         Name = name; BaseLife = CurrentLife = baseLife; Gold = gold; IconName = iconName;
     }
 
-    public virtual HitResult TakeDamage(BigNumber damage) => ApplyDamage(damage);
+    public HitResult TakeDamage(BigNumber damage)
+    {
+        if (!CanReceive(damage)) return NoDamage(IsDead ? "Противник уже побеждён." : "Урон равен нулю.");
+        HitResult hit = ResolveHit(damage);
+        // Одно уведомление после любого принятого удара, даже если щит его поглотил.
+        Damaged?.Invoke(this, new EnemyDamagedEventArgs(this, hit));
+        return hit;
+    }
+
+    protected virtual HitResult ResolveHit(BigNumber damage) => ApplyDamage(damage);
 
     protected bool CanReceive(BigNumber damage)
     {
