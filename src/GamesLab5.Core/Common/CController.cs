@@ -8,6 +8,8 @@ public abstract class CController
 {
     // Один список общего базового типа — полиморфизм времени выполнения.
     private readonly List<TimedCollectable> objects = new();
+    public event SceneEvent? ObjectAdded;
+    public event SceneEvent? ObjectRemoved;
     protected readonly Random Random;
     private double spawnElapsed;
     public double SceneWidth { get; private set; } = 700;
@@ -26,12 +28,14 @@ public abstract class CController
         SceneWidth = Guard.Positive(width, nameof(width));
         SceneHeight = Guard.Positive(height, nameof(height));
         // После уменьшения окна удаляем объекты вне сцены: невидимых целей не остаётся.
-        objects.RemoveAll(o => o.Position.X + o.Size > width || o.Position.Y + o.Size > height);
+        for (int i = objects.Count - 1; i >= 0; i--)
+            if (objects[i].Position.X + objects[i].Size > width || objects[i].Position.Y + objects[i].Size > height)
+                RemoveAt(i, SceneRemovalReason.Resized);
     }
 
     protected void ResetScene()
     {
-        objects.Clear(); Effects.Clear(); Player = new TimedPlayer(); spawnElapsed = 0;
+        ClearObjects(SceneRemovalReason.Reset); Effects.Clear(); Player = new TimedPlayer(); spawnElapsed = 0;
     }
 
     protected void UpdateScene(double delta)
@@ -56,7 +60,8 @@ public abstract class CController
             Player.Update(step);
             Effects.Update(step);
             foreach (var sphere in objects) sphere.Update(step);
-            objects.RemoveAll(sphere => sphere.IsExpired);
+            for (int i = objects.Count - 1; i >= 0; i--)
+                if (objects[i].IsExpired) RemoveAt(i, SceneRemovalReason.Expired);
             spawnElapsed += step;
             remaining = Math.Max(0, remaining - step);
         }
@@ -75,7 +80,9 @@ public abstract class CController
         double life = Math.Min(18, (4 + Random.NextDouble() * 2) * Effects.Multiplier(EffectKind.SphereLifetime));
         // Полный диаметр остаётся внутри сцены, включая правую и нижнюю границы.
         var point = new ScenePoint(Random.NextDouble() * (SceneWidth - size), Random.NextDouble() * (SceneHeight - size));
-        objects.Add(CreateCollectable(point, size, life));
+        TimedCollectable sphere = CreateCollectable(point, size, life);
+        objects.Add(sphere);
+        ObjectAdded?.Invoke(this, new CControllerEventArgs(sphere));
     }
 
     protected bool TryCollect(ScenePoint point, bool usesCooldown)
@@ -84,16 +91,29 @@ public abstract class CController
         for (int i = objects.Count - 1; i >= 0; i--)
         {
             TimedCollectable sphere = objects[i];
+            double previousPoints = Player.Points;
             if (!sphere.OnClick(Player, this, point)) continue;
-            objects.RemoveAt(i);
             if (usesCooldown) Player.TryBeginClick();
-            LastAction = $"Собрано: {sphere.Title}.";
+            double awarded = Player.Points - previousPoints;
+            LastAction = awarded > 0 ? $"Собрано: {sphere.Title}. +{awarded:0.0} очков." : $"Собрано: {sphere.Title}.";
+            RemoveAt(i, SceneRemovalReason.Collected, LastAction, awarded);
             return true;
         }
         return false;
     }
 
-    protected void ClearObjects() => objects.Clear();
+    protected void ClearObjects(SceneRemovalReason reason)
+    {
+        for (int i = objects.Count - 1; i >= 0; i--) RemoveAt(i, reason);
+    }
+
+    private void RemoveAt(int index, SceneRemovalReason reason, string message = "", double awarded = 0)
+    {
+        TimedCollectable sphere = objects[index];
+        objects.RemoveAt(index);
+        // Подписчики получают уже обновлённую модель.
+        ObjectRemoved?.Invoke(this, new CControllerEventArgs(sphere, reason, message, awarded));
+    }
     protected abstract TimedCollectable CreateCollectable(ScenePoint point, double size, double lifetime);
     public abstract void Update(double delta);
     public abstract bool TryClick(ScenePoint point);
