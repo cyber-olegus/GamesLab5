@@ -7,6 +7,7 @@ public sealed record HitResult(BigNumber Damage, BigNumber Healing, BigNumber Go
 /// <summary>Кликер атакует противника через контракт и не проверяет конкретный тип.</summary>
 public interface IEnemy
 {
+    event EnemyDamageEvent? Damaged;
     string Name { get; }
     string IconName { get; }
     BigNumber BaseLife { get; }

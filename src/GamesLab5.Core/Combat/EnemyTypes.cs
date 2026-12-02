@@ -20,9 +20,8 @@ public sealed class CArmoredEnemy : CEnemy
     }
     public override string TypeLabel => "Бронированный";
     public override string Details => $"Броня уменьшает каждый удар на {Armor}. Минимальный урон: 1.";
-    public override HitResult TakeDamage(BigNumber damage)
+    protected override HitResult ResolveHit(BigNumber damage)
     {
-        if (!CanReceive(damage)) return base.TakeDamage(damage);
         var armor = new BigNumber(Armor);
         BigNumber reduced = damage > armor ? damage - armor : BigNumber.One;
         HitResult result = ApplyDamage(reduced);
@@ -46,9 +45,9 @@ public sealed class CHealingEnemy : CEnemy
     }
     public override string TypeLabel => "Лечащийся";
     public override string Details => $"С вероятностью {HealChance:P0} восстанавливает {HealAmount} здоровья вместо урона.";
-    public override HitResult TakeDamage(BigNumber damage) =>
-        CanReceive(damage) && HealChance > 0 && random.NextDouble() < HealChance
-            ? Heal(new BigNumber(HealAmount)) : base.TakeDamage(damage);
+    protected override HitResult ResolveHit(BigNumber damage) =>
+        HealChance > 0 && random.NextDouble() < HealChance
+            ? Heal(new BigNumber(HealAmount)) : base.ResolveHit(damage);
 }
 
 public sealed class CShieldedEnemy : CEnemy
@@ -62,13 +61,13 @@ public sealed class CShieldedEnemy : CEnemy
     }
     public override string TypeLabel => "Со щитом";
     public override string Details => RemainingBlocks > 0 ? $"Осталось блоков щитом: {RemainingBlocks}." : "Щит разрушен.";
-    public override HitResult TakeDamage(BigNumber damage)
+    protected override HitResult ResolveHit(BigNumber damage)
     {
-        if (CanReceive(damage) && RemainingBlocks > 0)
+        if (RemainingBlocks > 0)
         {
             RemainingBlocks--;
             return NoDamage(RemainingBlocks == 0 ? "Щит заблокировал удар и разрушился." : $"Щит заблокировал удар. Осталось блоков: {RemainingBlocks}.");
         }
-        return base.TakeDamage(damage);
+        return base.ResolveHit(damage);
     }
 }
